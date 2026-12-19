@@ -375,7 +375,8 @@ const path=id=>'data/users/'+UID+'/'+id;
 function add(rec){rec.id=uid();rec.ts=Date.now();rec.day=dayOf(rec.ts);LOG.push(rec);saveLocal();if(DB)DB.doc(path(rec.id)).set(rec).catch(()=>setSync());refresh();return rec;}
 function upd(rec){saveLocal();if(DB)DB.doc(path(rec.id)).set({...rec}).catch(()=>{});refresh();}
 function del(rec){LOG=LOG.filter(r=>r!==rec);saveLocal();if(DB)DB.doc(path(rec.id)).delete().catch(()=>{});refresh();}
-function setSync(){$('#sync').textContent=mode==='db'?'Saved to your Claude account':'Saved on this device only';}
+const VER='Version 4';
+function setSync(){$('#sync').textContent=(mode==='db'?'Saved to your Claude account':'Saved on this device only')+' · '+VER;}
 async function boot(){
  const t=setTimeout(()=>{if(mode!=='db'){setSync();}},10000);
  try{
@@ -714,5 +715,5 @@ $('#inspOn').onchange=()=>TT&&TT.reset();
 route();boot();
 }
 </script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});</script>
 </body></html>
