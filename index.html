@@ -127,6 +127,13 @@ details.how ol,details.how ul{padding-left:20px;margin:6px 0}
 .yes{background:var(--g);color:#fff;border-color:var(--g);font-weight:700}
 .no{background:var(--r);color:#fff;border-color:var(--r);font-weight:700}
 .list{font-size:14px;margin:0;padding-left:18px}
+
+.todo{background:var(--bg);border:1px solid var(--line);border-left:5px solid var(--y);border-radius:0 10px 10px 0;padding:10px 14px 10px 12px;margin:0 0 14px}
+.todo-h{font-weight:700;font-size:17px}.todo ol{margin:4px 0 0;padding-left:22px}.todo li{margin:3px 0}
+.net{width:100%;max-width:340px;display:block;margin:8px auto}
+.pl-moves{text-align:center;margin-top:6px}.pl-moves span{display:inline-block;padding:1px 7px;margin:2px;border-radius:5px;font:600 18px "Barlow Condensed",sans-serif;background:var(--bg);border:1px solid var(--line)}
+.pl-moves span.done{opacity:.5}.pl-moves span.cur{background:var(--y);color:#15171a;opacity:1;border-color:var(--y)}
+.pl-ctl{justify-content:center}.pl-ctl button{min-width:48px;padding:4px}.pl-l{min-width:110px;text-align:center}
 table.t{border-collapse:collapse;width:100%;font-size:14px}table.t td,table.t th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
 </style>
 <section class="view" id="v-train">
@@ -139,8 +146,9 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}table.t td,table.t th
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Timed crosses</h2>
         <label class="row small"><input type="checkbox" id="inspOn" checked style="width:20px;height:20px"> 15 s inspection</label></div>
+      <div class="todo"><div class="todo-h">What to do</div><ol><li>Start from a solved white cross. Hold the cube white centre down, green centre facing you.</li><li>Apply the scramble below.</li><li>Tap the black pad (or press space): 15 s inspection. Tap again to start, solve the cross, tap to stop.</li><li>The time saves itself and a new scramble appears. Do 12 a day.</li></ol></div>
       <div class="scr" id="tScr"></div>
-      <p class="scrnote">Solve the white cross first, hold white down and green in front, then apply this scramble. Stop the timer the moment the cross is done.</p>
+      <div id="tPic"></div>
       <div class="pad" id="tPad"><div class="t">0.00</div><div class="h">Tap or press space to begin</div></div>
       <div id="tAfter"></div>
     </div>
@@ -415,7 +423,7 @@ const padHTML=id=>`<div class="pad" id="${id}"><div class="t">0.00</div><div cla
 
 /* ---------------- helpers ---------------- */
 function pickScr(ex,bankFirst=true){const n=recs(ex).length;if(bankFirst&&n<40)return{scr:BANK[n],src:'Bank scramble #'+(n+1)};return{scr:randScramble(),src:'Generated scramble'};}
-const scrHTML=p=>`<div class="small mute" style="margin-bottom:4px">${esc(p.src)}</div><div class="scr">${esc(p.scr)}</div><p class="scrnote">${BANKNOTE}</p>`;
+const scrHTML=p=>`<div class="small mute" style="margin-bottom:4px">${esc(p.src)}</div><div class="scr">${esc(p.scr)}</div>`;
 function stepper(id,label,v){return `<div class="step"><label>${label}</label><button data-s="${id}" data-d="-1" aria-label="less">−</button><output id="${id}">${v}</output><button data-s="${id}" data-d="1" aria-label="more">+</button></div>`;}
 function bindSteppers(root){root.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const o=root.querySelector('#'+b.dataset.s);o.textContent=Math.max(0,Math.min(40,+o.textContent+ +b.dataset.d));});}
 const stepVal=(root,id)=>+root.querySelector('#'+id).textContent;
@@ -438,9 +446,10 @@ function renderStage(){
  const badge=st.passed?'<span class="pill pass">Passed</span>':SEL===ci?'<span class="pill cur">Current stage</span>':'';
  $('#stage').innerHTML=`<div class="stagehead"><div class="code">${s.c}</div><div><h2>${esc(s.n)}</h2><div class="row small">${badge}<span class="pill">Passing days ${st.days}/${st.need}</span>${st.best?`<span class="pill">Best ${esc(st.best)}</span>`:''}</div></div></div>
  <p style="font-size:18px;margin:0">${esc(s.goal)}</p>
- <details class="how" ${st.started?'':'open'}><summary>How to do it</summary><ol>${s.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p><b>Watch out:</b></p><ul>${s.tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p><b>Pass:</b> ${esc(s.pass)}</p></details>
+ <details class="how"><summary>How to do it (technique and tips)</summary><ol>${s.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p><b>Watch out:</b></p><ul>${s.tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p><b>Pass:</b> ${esc(s.pass)}</p></details>
  <div id="prac"></div>`;
  ({baseline:pBaseline,notation:pNotation,quiz:pQuiz,scan:pScan,single:pSingle,pair:pPair,exec:pExec,ckpt:pCkpt,plan:pPlan})[s.k](s,$('#prac'));
+ mountPlayers($('#prac'));
 }
 function progressCard(s){return `<div class="small mute" style="margin-top:12px">${roundLine(s)}</div><div class="dots" style="margin:6px 0 10px">${roundDots(s.c,s.k==='ckpt'?12:10)}</div>`;}
 const lightDots=h=>h.replace(/<span class="">/g,'<span style="background:var(--line)">');
@@ -449,35 +458,60 @@ function resultBox(ok,title,body){return `<div class="res ${ok?'y':'n'}"><h3>${e
 function resView(s,root){root.innerHTML=`<div class="work"><div class="card">${scrHTML(PS)}${PS.res}<button class="big" id="next" style="margin-top:12px">Next attempt</button></div><div class="card">${progressCard(s)}${undoBtn(s.c)}</div></div>`;
  root.querySelector('.dots').innerHTML=lightDots(root.querySelector('.dots').innerHTML);$('#next').onclick=()=>{PS={};renderStage();};bindUndo(root,s.c,()=>{PS={};renderStage();});}
 
+/* ---------------- cube picture and guidance ---------------- */
+const FC={U:'#f5c518',D:'#ffffff',F:'#14915a',R:'#f28a1e',B:'#2563eb',L:'#d83a2a'};
+const HOMEF={Green:'F',Orange:'R',Blue:'B',Red:'L'};
+const NP={U:[3,0],L:[0,3],F:[3,3],R:[6,3],B:[9,3],D:[3,6]};
+const EP={F:{UF:[0,1],FR:[1,2],DF:[2,1],FL:[1,0]},U:{UF:[2,1],UB:[0,1],UL:[1,0],UR:[1,2]},D:{DF:[0,1],DB:[2,1],DL:[1,0],DR:[1,2]},L:{UL:[0,1],FL:[1,2],DL:[2,1],BL:[1,0]},R:{UR:[0,1],FR:[1,0],DR:[2,1],BR:[1,2]},B:{UB:[0,1],BR:[1,0],DB:[2,1],BL:[1,2]}};
+function net(state){const s=17,G='#a9aeb5',cell={};
+ for(const f in NP)for(let r=0;r<3;r++)for(let c=0;c<3;c++)cell[f+r+c]=(r===1&&c===1)?FC[f]:G;
+ state.forEach((x,i)=>{const[slot,wf]=ELOC[x];const of=slot.replace(wf,'');const[a,b]=EP[wf][slot];cell[wf+a+b]='#ffffff';const[c,d]=EP[of][slot];cell[of+c+d]=FC[HOMEF[CROSS[i]]];});
+ let h='';for(const f in NP){const[X,Y]=NP[f];for(let r=0;r<3;r++)for(let c=0;c<3;c++)h+=`<rect x="${(X+c)*s+1}" y="${(Y+r)*s+1}" width="${s-2}" height="${s-2}" rx="2.5" fill="${cell[f+r+c]}" stroke="#00000066" stroke-width=".6"/>`;
+  h+=`<text x="${(X+1.5)*s}" y="${(Y+1.5)*s+4}" text-anchor="middle" font-size="10" font-weight="700" font-family="Barlow,sans-serif" fill="${f==='U'||f==='D'?'#15171a':'#fff'}">${f}</text>`;}
+ return `<svg class="net" viewBox="0 0 ${12*s} ${9*s}" role="img" aria-label="Unfolded cube: only the white edges are coloured">${h}</svg>`;}
+function playerHTML(start,moves,atEnd,l0){return `<div class="player" data-st="${start.join(',')}" data-mv="${esc(moves.join(' '))}" data-k="${atEnd?moves.length:0}" data-l0="${esc(l0)}"></div>`;}
+function mountPlayers(root){root.querySelectorAll('.player').forEach(el=>{const st0=el.dataset.st.split(',').map(Number),mv=el.dataset.mv?el.dataset.mv.split(' '):[];let k=+el.dataset.k;
+ const draw=()=>{let s=st0;for(let i=0;i<k;i++)s=apply(s,mv[i]);
+  el.innerHTML=`<div class="pl-moves">${mv.map((m,i)=>`<span class="${i<k?'done':''} ${i===k-1?'cur':''}">${esc(m)}</span>`).join('')}</div>${net(s)}<div class="row pl-ctl"><button data-a="0" aria-label="Back to start">⏮</button><button data-a="-1" aria-label="Back one move">◀</button><span class="small pl-l">${k===0?esc(el.dataset.l0):'After move '+k+' of '+mv.length+': <b>'+esc(mv[k-1])+'</b>'}</span><button data-a="1" aria-label="Forward one move">▶</button><button data-a="9" aria-label="To the end">⏭</button></div>`;
+  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=+b.dataset.a;k=a===0?0:a===9?mv.length:Math.max(0,Math.min(mv.length,k+a));draw();});};
+ draw();});}
+const PREP=['Get your cube ready: white cross solved (the rest can stay mixed). Hold it with the WHITE centre facing the floor and the GREEN centre facing you.','Apply the scramble below, one move at a time.'];
+const CHECK='Open "Check the scramble" below the scramble and make sure your white edges match the picture. Use ◀ ▶ to find where you went wrong.';
+const FINISH='Before the next attempt, finish the whole white cross (any way you like), so the next scramble starts from a solved cross.';
+function todo(list){return `<div class="todo"><div class="todo-h">What to do</div><ol>${list.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>`;}
+function checkPic(p,open){return `<details class="how pic" ${open?'open':''}><summary>Check the scramble (picture)</summary><p class="small mute">Only the white edges and centres are coloured; grey stickers don't matter. Step through the scramble with ◀ ▶.</p>${playerHTML(SOLVED,p.scr.split(' '),true,'Solved cross (before the scramble)')}</details>`;}
+const solPlayer=(st,sol)=>sol.length?`<p class="small mute" style="margin:10px 0 0">Step through the solution on the picture:</p>${playerHTML(st,sol,false,'Scrambled position')}`:'';
+
 /* E00 */
 function pBaseline(s,root){
  const T=recs('E00T'),M=recs('E00M');
  const partA=T.length<12;
  if(!PS.scr)PS={...(partA?{scr:randScramble(),src:'Generated scramble'}:{scr:BANK[Math.min(M.length,4)],src:'Bank scramble #'+(M.length+1)})};
  if(partA){
-  root.innerHTML=`<div class="work"><div class="card"><h3>Part A: timed cross ${T.length+1} of 12</h3>${scrHTML(PS)}${padHTML('pad')}<div id="after"></div></div><div class="card"><h3>Your times</h3><p class="num" style="font-size:22px">${T.map(r=>fmt(val(r))).join(' · ')||'-'}</p>${undoBtn('E00T')}</div></div>`;
+  root.innerHTML=`<div class="work"><div class="card"><h3>Part A: timed cross ${T.length+1} of 12</h3>${todo([...PREP,'Tap the black pad: the 15 s inspection countdown starts. Look at the cube and plan, without turning anything.','Tap the pad again to start the solve. Solve the white cross your usual way.','Tap the pad the moment the cross is done. The time saves itself and a new scramble appears (your cross is solved, so you can apply it straight away).'])}${scrHTML(PS)}${checkPic(PS,false)}${padHTML('pad')}</div><div class="card"><h3>Your times</h3><p class="num" style="font-size:22px">${T.map(r=>fmt(val(r))).join(' · ')||'-'}</p>${undoBtn('E00T')}</div></div>`;
   mkTimer($('#pad'),{insp:()=>true,onDone:(ms,pen)=>{add({ex:'E00T',rk:'base',ms,pen});PS={};setTimeout(renderStage,700);}});
   bindUndo(root,'E00T',()=>{PS={};renderStage();});return;}
  if(M.length<5){
-  root.innerHTML=`<div class="work"><div class="card"><h3>Part B: slow solve ${M.length+1} of 5</h3>${scrHTML(PS)}<p class="task">Solve the cross slowly your usual way, counting out loud.</p>${stepper('mv','Moves',8)}${stepper('rt','Rotations',0)}<button class="big" id="save">Save</button></div>
+  root.innerHTML=`<div class="work"><div class="card"><h3>Part B: slow solve ${M.length+1} of 5</h3>${todo([...PREP,CHECK,'Solve the cross SLOWLY your usual way, saying each turn out loud and counting. A half turn like R2 counts as 1 move.','Count every time you turn the whole cube in your hands as 1 rotation.','Set Moves and Rotations with − and +, then tap Save.'])}${scrHTML(PS)}${checkPic(PS,true)}${stepper('mv','Moves',8)}${stepper('rt','Rotations',0)}<button class="big" id="save">Save</button></div>
   <div class="card"><h3>Part A result</h3><p>ao12: <b class="num" style="font-size:28px">${fmt(avg(T.slice(0,12)))}</b> s</p>${M.length?'<h3>Part B so far</h3><table class="t"><tr><th>#</th><th>Moves</th><th>Optimal</th><th>Rotations</th></tr>'+M.map(r=>`<tr><td>${r.n}</td><td>${r.moves}</td><td>${r.opt}</td><td>${r.rot}</td></tr>`).join('')+'</table>':''}${undoBtn('E00M')}</div></div>`;
   bindSteppers(root);bindUndo(root,'E00M',()=>{PS={};renderStage();});
   $('#save').onclick=()=>{const st=stateOf(PS.scr);add({ex:'E00M',n:M.length+1,moves:stepVal(root,'mv'),rot:stepVal(root,'rt'),opt:solve(st,[0,1,2,3],'home').length});PS={};renderStage();};return;}
  const ex=M.reduce((a,r)=>a+r.moves-r.opt,0)/M.length,rot=M.reduce((a,r)=>a+r.rot,0)/M.length;
- root.innerHTML=`<div class="card">${resultBox(true,'Baseline recorded',`<p>ao12 <b>${fmt(avg(T.slice(0,12)))} s</b> · average ${ex.toFixed(1)} extra moves above optimal · ${rot.toFixed(1)} rotations per cross.</p><p>${ex>3?'Your insertions waste moves: E04 and E05 will fix this. ':''}${rot>0?'You rotate the cube during the cross: target is 0. ':''}Move on to E01.</p>`)}</div>`;
+ root.innerHTML=`<div class="card">${resultBox(true,'Baseline recorded',`<p>ao12 <b>${fmt(avg(T.slice(0,12)))} s</b> · average ${ex.toFixed(1)} extra moves above optimal · ${rot.toFixed(1)} rotations per cross.</p><p>${ex>3?'Your insertions waste moves: E04 and E05 will fix this. ':''}${rot>0?'You rotate the cube during the cross: target is 0. ':''}Move on to E01 with the E01 button at the top.</p>`)}</div>`;
 }
 
 /* E01 */
 function pNotation(s,root){
  const A=recs('E01A'),aDone=A.some(r=>r.score===5);
  if(!aDone){PS.ans=PS.ans||[];
-  root.innerHTML=`<div class="card"><h3>Part A: direction checks</h3><p class="small mute">Start with a solved white cross, white down, green front. Do the move, answer, then undo the move.</p>${PARTA.map((q,i)=>`<div style="margin:14px 0"><div><b style="font-size:24px" class="num">${q[0]}</b> ${esc(q[1])}</div><div class="ans">${q[2].map((o,j)=>`<button data-q="${i}" data-j="${j}" class="${PS.ans[i]==null?'':j===q[3]?'yes':PS.ans[i]===j?'no':''}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div id="aRes"></div></div>`;
+  root.innerHTML=`<div class="card"><h3>Part A: direction checks</h3>${todo(['Solve the white cross and hold the cube white down, green facing you.','Do the move shown in big letters, once.','Look at the cube and tap the answer. Green marks the right answer.','Undo the move (same face, opposite direction) so the cross is solved again for the next question.'])}${net(SOLVED)}<p class="small mute" style="text-align:center">Your starting position for every question: solved cross.</p>${PARTA.map((q,i)=>`<div style="margin:14px 0"><div><b style="font-size:24px" class="num">${q[0]}</b> ${esc(q[1])}</div><div class="ans">${q[2].map((o,j)=>`<button data-q="${i}" data-j="${j}" class="${PS.ans[i]==null?'':j===q[3]?'yes':PS.ans[i]===j?'no':''}">${esc(o)}</button>`).join('')}</div>${PS.ans[i]!=null&&i<4?`<details class="how"><summary>Show the picture after ${q[0]}</summary>${net(apply(SOLVED,q[0]))}</details>`:''}</div>`).join('')}<div id="aRes"></div></div>`;
   root.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const i=+b.dataset.q;if(PS.ans[i]!=null)return;PS.ans[i]=+b.dataset.j;
    if(PS.ans.filter(x=>x!=null).length===5){const sc=PARTA.filter((q,k)=>PS.ans[k]===q[3]).length;add({ex:'E01A',score:sc});if(sc<5){const keep=PS.ans;PS={ans:keep,retry:true};}else PS={};}
    renderStage();if(PS.retry){$('#aRes').innerHTML=resultBox(false,'Not yet 5/5','<p>Green shows the right answer. Redo those moves on the cube, then try again.</p><button id="again">Try Part A again</button>');$('#again').onclick=()=>{PS={};renderStage();};}});
   return;}
  const n=recs('E01').length,seq=SEQS[n%10];
- root.innerHTML=`<div class="work"><div class="card"><h3>Part B: sequence and undo</h3><div class="scr">${esc(seq)}</div><p class="task">Do it, then work out and do the undo yourself.</p>
+ root.innerHTML=`<div class="work"><div class="card"><h3>Part B: sequence and undo</h3>${todo(['Start with a solved white cross (easiest to see if it comes back).','Do the sequence below, one move at a time.','Work out the undo yourself: reverse the order and flip each direction (R becomes R\', R\' becomes R, R2 stays R2). Do it.','If the cube is back exactly as it was, tap Yes. Use "Show the undo" only to check.'])}<div class="scr">${esc(seq)}</div>
+  <details class="how"><summary>See the sequence on the picture</summary>${playerHTML(SOLVED,seq.split(' '),false,'Solved cross')}</details>
   <button id="show">Show the undo</button><p id="invt" class="scr" style="display:none;margin-top:8px">${esc(inv(seq))}</p>
   <p>Is the cube back exactly as it was?</p><div class="ans"><button class="yes" id="y">Yes, back to start</button><button class="no" id="n">No</button></div></div>
   <div class="card">${progressCard(s)}${undoBtn('E01')}<p class="small mute">Part A passed 5/5.</p></div></div>`;
@@ -489,12 +523,12 @@ function pNotation(s,root){
 
 /* E02 */
 function pQuiz(s,root){
- if(!PS.on){const R=recs('E02');root.innerHTML=`<div class="card"><h3>24 questions, answer from the rule</h3><p>The clock starts with the first question and stops after the last. Keep the cube out of sight.</p><button class="big" id="go">Start quiz</button>${R.length?`<h3 style="margin-top:16px">Past attempts</h3><p>${R.map(r=>`${r.score}/24 in ${(r.ms/1000).toFixed(0)} s`).join(' · ')}</p>`:''}</div>`;
+ if(!PS.on){const R=recs('E02');root.innerHTML=`<div class="card">${todo(['Put the cube out of sight: answer from the GOBR rule, not by looking.','Tap Start quiz. The clock runs from the first question to the last.','Tap the answer for each of the 24 questions. Pass = 24/24 within 60 s.'])}<p>Rule: with white down, the next colour in Green, Orange, Blue, Red is always on the right. Bottom slots go DF, DR, DB, DL in the same order.</p>${net(SOLVED)}<button class="big" id="go">Start quiz</button>${R.length?`<h3 style="margin-top:16px">Past attempts</h3><p>${R.map(r=>`${r.score}/24 in ${(r.ms/1000).toFixed(0)} s`).join(' · ')}</p>`:''}</div>`;
   $('#go').onclick=()=>{PS={on:true,i:0,a:[],t0:Date.now()};renderStage();};return;}
  if(PS.i<24){const q=QUIZ[PS.i];root.innerHTML=`<div class="card"><div class="small mute">Question ${PS.i+1} of 24</div><p class="task" style="font-size:22px">${esc(q[0])}</p><div class="ans">${q[2].map(o=>`<button data-o="${esc(o)}" style="${COL[o]?`background:${COL[o]};color:#fff;border-color:${COL[o]}`:''}">${esc(o)}</button>`).join('')}</div></div>`;
   root.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{PS.a.push(b.dataset.o);PS.i++;if(PS.i===24){PS.ms=Date.now()-PS.t0;PS.score=QUIZ.filter((q,k)=>PS.a[k]===q[1]).length;add({ex:'E02',score:PS.score,ms:PS.ms,ok:PS.score===24&&PS.ms<=60000});}renderStage();});return;}
  const wrong=QUIZ.map((q,k)=>[q,PS.a[k]]).filter(([q,a])=>q[1]!==a);const ok=PS.score===24&&PS.ms<=60000;
- root.innerHTML=`<div class="card">${resultBox(ok,`${PS.score}/24 in ${(PS.ms/1000).toFixed(0)} s`,ok?'<p>Passed. Go on to E03.</p>':`<p>${PS.ms>60000?'Over 60 s. ':''}${wrong.length?'Missed:':''}</p><ul class="list">${wrong.map(([q,a])=>`<li>${esc(q[0])} <b>${esc(q[1])}</b> (you: ${esc(a)})</li>`).join('')}</ul>`)}<button class="big" id="again" style="margin-top:12px">Try again</button></div>`;
+ root.innerHTML=`<div class="card">${resultBox(ok,`${PS.score}/24 in ${(PS.ms/1000).toFixed(0)} s`,ok?'<p>Passed. Tap E03 at the top to continue.</p>':`<p>${PS.ms>60000?'Over 60 s. ':''}${wrong.length?'Missed:':''}</p><ul class="list">${wrong.map(([q,a])=>`<li>${esc(q[0])} <b>${esc(q[1])}</b> (you: ${esc(a)})</li>`).join('')}</ul>`)}<button class="big" id="again" style="margin-top:12px">Try again</button></div>`;
  $('#again').onclick=()=>{PS={};renderStage();};
 }
 
@@ -503,10 +537,10 @@ function pScan(s,root){
  if(PS.res)return resView(s,root);
  if(!PS.scr)PS={...pickScr('E03')};
  const st=stateOf(PS.scr);
- root.innerHTML=`<div class="work"><div class="card">${scrHTML(PS)}${PS.ms==null?padHTML('pad'):''}<div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn('E03')}</div></div>`;
+ root.innerHTML=`<div class="work"><div class="card">${PS.ms==null?todo([...PREP,'Tap the black pad to start the clock.','Without turning any layer, find all four white edges. Say each out loud: colour, slot, where the white points. Example: "green: FR, white on R".','Tap the pad to stop. The answer and a picture appear; compare and tap the right button.',FINISH]):''}${scrHTML(PS)}${PS.ms==null?padHTML('pad'):''}<div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn('E03')}</div></div>`;
  root.querySelector('.dots').innerHTML=lightDots(root.querySelector('.dots').innerHTML);bindUndo(root,'E03',()=>{PS={};renderStage();});
- const showAns=()=>{$('#after').innerHTML=`<p class="task">Your scan: <span class="num" style="font-size:30px">${(PS.ms/1000).toFixed(2)} s</span></p><p><b>Answer</b><br>${locs(st)}</p><p>Did you name all four correctly (slot and white direction)?</p><div class="ans"><button class="yes" id="y">All four right</button><button class="no" id="n">Missed something</button></div>`;
-  const go=r=>{const ok=r&&PS.ms<=5000;add({ex:'E03',rk:curRk('E03',10),ms:PS.ms,right:r,ok,scr:PS.scr});PS.res=resultBox(ok,ok?'Success':'Not counted',`<p>${(PS.ms/1000).toFixed(2)} s, ${r?'all four right':'something missed'}. Success needs all four right in 5.0 s or less.</p><p class="small">${locs(st)}</p>`);renderStage();};$('#y').onclick=()=>go(true);$('#n').onclick=()=>go(false);};
+ const showAns=()=>{$('#after').innerHTML=`<p class="task">Your scan: <span class="num" style="font-size:30px">${(PS.ms/1000).toFixed(2)} s</span></p><p><b>Answer</b><br>${locs(st)}</p>${net(st)}<p class="small mute" style="text-align:center">If your cube doesn't look like this, the scramble went wrong: tap "Missed something" and re-scramble next time.</p><p>Did you name all four correctly (slot and white direction)?</p><div class="ans"><button class="yes" id="y">All four right</button><button class="no" id="n">Missed something</button></div>`;
+  const go=r=>{const ok=r&&PS.ms<=5000;add({ex:'E03',rk:curRk('E03',10),ms:PS.ms,right:r,ok,scr:PS.scr});PS.res=resultBox(ok,ok?'Success':'Not counted',`<p>${(PS.ms/1000).toFixed(2)} s, ${r?'all four right':'something missed'}. Success needs all four right in 5.0 s or less.</p><p class="small">${locs(st)}</p>`)+todo([FINISH,'Tap Next attempt.']);renderStage();};$('#y').onclick=()=>go(true);$('#n').onclick=()=>go(false);};
  if(PS.ms!=null)return showAns();
  mkTimer($('#pad'),{idleHint:'Tap to start scanning. Tap again when you have said all four.',runHint:'Scanning… tap to stop',onDone:ms=>{PS.ms=ms;setTimeout(renderStage,150);}});
 }
@@ -515,13 +549,13 @@ function pScan(s,root){
 function pSingle(s,root){
  if(PS.res)return resView(s,root);
  if(!PS.scr){PS={...pickScr('E04')};PS.k=recs('E04').length%4;}
- const st=stateOf(PS.scr),c=CROSS[PS.k];
- root.innerHTML=`<div class="work"><div class="card">${scrHTML(PS)}<p class="task">Insert ${chip(c,'white-'+c.toLowerCase())} into its home (${'D'+'FRBL'[PS.k]}), nothing else.</p><p class="small mute">Say its family first. No cube rotations.</p>${stepper('mv','Moves you used',2)}${stepper('rt','Rotations',0)}<button class="big" id="chk">Check</button><div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn('E04')}</div></div>`;
+ const st=stateOf(PS.scr),c=CROSS[PS.k],home='D'+'FRBL'[PS.k];
+ root.innerHTML=`<div class="work"><div class="card">${todo([...PREP,CHECK,`Find the white-${c.toLowerCase()} edge and say its family (A, B, C or D, see "How to do it" above).`,`Move ONLY that edge into its home, ${home} (under the ${c.toLowerCase()} centre, white facing down), in as few moves as you can. Don't turn the whole cube.`,'Set the moves you used and any rotations, then tap Check.',FINISH])}${scrHTML(PS)}${checkPic(PS,true)}<p class="task">Target: ${chip(c,'white-'+c.toLowerCase())} into ${home}</p>${stepper('mv','Moves you used',2)}${stepper('rt','Rotations',0)}<button class="big" id="chk">Check</button></div><div class="card">${progressCard(s)}${undoBtn('E04')}</div></div>`;
  root.querySelector('.dots').innerHTML=lightDots(root.querySelector('.dots').innerHTML);bindSteppers(root);bindUndo(root,'E04',()=>{PS={};renderStage();});
  $('#chk').onclick=()=>{const mv=stepVal(root,'mv'),rt=stepVal(root,'rt'),sol=solve(st,[PS.k],'home'),ok=mv<=sol.length&&rt===0;
   add({ex:'E04',rk:curRk('E04',10),moves:mv,rot:rt,opt:sol.length,edge:c,ok,scr:PS.scr});
-  const box=resultBox(ok,ok?'Optimal':'Not optimal yet',`<p>Started at ${esc(locText(st[PS.k]))}: ${family(st[PS.k])}.</p><p>Optimal: <b>${sol.length} move${sol.length===1?'':'s'}</b>${sol.length?`: <span class="num" style="font-size:22px">${esc(sol.join(' '))}</span>`:' (already home)'}. You: ${mv} move${mv===1?'':'s'}, ${rt} rotation${rt===1?'':'s'}.</p>`);
-  PS.res=box;renderStage();};
+  PS.res=resultBox(ok,ok?'Optimal':'Not optimal yet',`<p>Started at ${esc(locText(st[PS.k]))}: ${family(st[PS.k])}.</p><p>Optimal: <b>${sol.length} move${sol.length===1?'':'s'}</b>${sol.length?`: <span class="num" style="font-size:22px">${esc(sol.join(' '))}</span>`:' (already home)'}. You: ${mv} move${mv===1?'':'s'}, ${rt} rotation${rt===1?'':'s'}.</p>${solPlayer(st,sol)}`)+todo([FINISH,'Tap Next attempt.']);
+  renderStage();};
 }
 
 /* E05 */
@@ -529,12 +563,12 @@ function pPair(s,root){
  if(PS.res)return resView(s,root);
  if(!PS.scr)PS={...pickScr('E05')};
  const st=stateOf(PS.scr);
- root.innerHTML=`<div class="work"><div class="card">${scrHTML(PS)}<p class="task">Place the cheapest pair of white edges correctly relative to each other.</p><p class="small mute">Don't count the final alignment turn. No rotations.</p>${stepper('mv','Moves you used',4)}${stepper('rt','Rotations',0)}<button class="big" id="chk">Check</button><div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn('E05')}</div></div>`;
+ root.innerHTML=`<div class="work"><div class="card">${todo([...PREP,CHECK,'Look at all four white edges and pick the two that are cheapest to place together.','Place those two white-down in the bottom layer in the right ORDER relative to each other (G, O, B, R going right). They don\'t have to sit under their own centres.','Count your moves (leave out a final turn of the bottom layer to line them up) and rotations, then tap Check.',FINISH])}${scrHTML(PS)}${checkPic(PS,true)}${stepper('mv','Moves you used',4)}${stepper('rt','Rotations',0)}<button class="big" id="chk">Check</button></div><div class="card">${progressCard(s)}${undoBtn('E05')}</div></div>`;
  root.querySelector('.dots').innerHTML=lightDots(root.querySelector('.dots').innerHTML);bindSteppers(root);bindUndo(root,'E05',()=>{PS={};renderStage();});
  $('#chk').onclick=()=>{const mv=stepVal(root,'mv'),rt=stepVal(root,'rt'),b=bestOf(st,2),ok=mv<=b.sol.length+1&&rt===0,name=b.idx.map(i=>CROSS[i]).join(' + ');
   add({ex:'E05',rk:curRk('E05',10),moves:mv,rot:rt,opt:b.sol.length,ok,scr:PS.scr});
-  const box=resultBox(ok,ok?'Within target':'Over target',`<p>Best pair: <b>${esc(name)}</b> in ${b.sol.length} move${b.sol.length===1?'':'s'}${b.sol.length?`: <span class="num" style="font-size:22px">${esc(b.sol.join(' '))}</span>`:' (already placed)'}. You: ${mv}, ${rt} rotation${rt===1?'':'s'}. Target: ${b.sol.length+1} or fewer.</p>${b.sol.length?`<ol class="trace">${trace(st,b.sol).map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}`);
-  PS.res=box;renderStage();};
+  PS.res=resultBox(ok,ok?'Within target':'Over target',`<p>Best pair: <b>${esc(name)}</b> in ${b.sol.length} move${b.sol.length===1?'':'s'}${b.sol.length?`: <span class="num" style="font-size:22px">${esc(b.sol.join(' '))}</span>`:' (already placed)'}. You: ${mv}, ${rt} rotation${rt===1?'':'s'}. Target: ${b.sol.length+1} or fewer.</p>${solPlayer(st,b.sol)}`)+todo([FINISH,'Tap Next attempt.']);
+  renderStage();};
 }
 
 /* E06 */
@@ -542,21 +576,21 @@ function pExec(s,root){
  if(PS.res)return resView(s,root);
  if(!PS.scr)PS={...pickScr('E06')};
  const st=stateOf(PS.scr),sol=solve(st,[0,1,2,3],'home');
- root.innerHTML=`<div class="work"><div class="card">${scrHTML(PS)}<p class="task">Solution (${sol.length} moves): <span class="num" style="font-size:26px">${esc(sol.join(' '))}</span></p><p class="small mute">Memorise, do it once slowly, reset and re-scramble, then time only the execution.</p>${PS.ms==null?padHTML('pad'):''}<div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn('E06')}</div></div>`;
+ root.innerHTML=`<div class="work"><div class="card">${PS.ms==null?todo([...PREP,CHECK,'Learn the solution below: step through it on the picture, then say it from memory.','Do it once slowly on the cube: the cross ends solved.','Apply the same scramble again.','Tap the pad, execute the solution from memory as fast as you cleanly can, tap to stop.','Tell the app whether you executed it correctly.']):''}${scrHTML(PS)}${PS.ms==null?checkPic(PS,false):''}<p class="task">Solution (${sol.length} moves): <span class="num" style="font-size:26px">${esc(sol.join(' '))}</span></p>${PS.ms==null?solPlayer(st,sol)+padHTML('pad'):''}<div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn('E06')}</div></div>`;
  root.querySelector('.dots').innerHTML=lightDots(root.querySelector('.dots').innerHTML);bindUndo(root,'E06',()=>{PS={};renderStage();});
- if(PS.ms!=null){const tps=sol.length/(PS.ms/1000);$('#after').innerHTML=`<p class="task"><span class="num" style="font-size:30px">${(PS.ms/1000).toFixed(2)} s</span> = ${tps.toFixed(1)} TPS</p><p>Was the execution correct?</p><div class="ans"><button class="yes" id="y">Correct</button><button class="no" id="n">Made a mistake</button></div>`;
-  const go=c=>{const ok=c&&tps>=3;add({ex:'E06',rk:curRk('E06',10),ms:PS.ms,moves:sol.length,tps,ok,scr:PS.scr});PS.res=resultBox(ok,ok?'Success':'Not counted',`<p>${tps.toFixed(1)} TPS, ${c?'executed correctly':'with a mistake'}. Success needs a correct execution at 3.0 TPS or more.</p>`);renderStage();};$('#y').onclick=()=>go(true);$('#n').onclick=()=>go(false);return;}
+ if(PS.ms!=null){const tps=sol.length/(PS.ms/1000);$('#after').innerHTML=`<p class="task"><span class="num" style="font-size:30px">${(PS.ms/1000).toFixed(2)} s</span> = ${tps.toFixed(1)} TPS</p><p>Was the execution correct (cross solved, no wrong turns)?</p><div class="ans"><button class="yes" id="y">Correct</button><button class="no" id="n">Made a mistake</button></div>`;
+  const go=c=>{const ok=c&&tps>=3;add({ex:'E06',rk:curRk('E06',10),ms:PS.ms,moves:sol.length,tps,ok,scr:PS.scr});PS.res=resultBox(ok,ok?'Success':'Not counted',`<p>${tps.toFixed(1)} TPS, ${c?'executed correctly':'with a mistake'}. Success needs a correct execution at 3.0 TPS or more.</p>`)+todo([c?'Your cross is solved: tap Next attempt.':FINISH+' Then tap Next attempt.']);renderStage();};$('#y').onclick=()=>go(true);$('#n').onclick=()=>go(false);return;}
  mkTimer($('#pad'),{idleHint:'Tap to start, execute, tap to stop',onDone:ms=>{PS.ms=ms;setTimeout(renderStage,150);}});
 }
 
 /* checkpoints */
-function solveInfo(scr){const st=stateOf(scr),sol=solve(st,[0,1,2,3],'home');return `<p class="small">Optimal cross for that scramble: <b>${sol.length} moves</b> <span class="num" style="font-size:19px">${esc(sol.join(' '))}</span></p>`;}
+function solveInfo(scr){const st=stateOf(scr),sol=solve(st,[0,1,2,3],'home');return `<details class="how"><summary>Optimal cross for that scramble: ${sol.length} moves</summary><p class="num" style="font-size:20px;margin:4px 0">${esc(sol.join(' '))}</p>${solPlayer(st,sol)}</details>`;}
 function penButtons(r){return `<div class="row small">Last solve: <button data-p="">OK</button><button data-p="+2">+2</button><button data-p="DNF">DNF</button><button id="dl">Delete</button></div>`;}
 function bindPen(root,r,after){root.querySelectorAll('[data-p]').forEach(b=>{if((r.pen||'')===b.dataset.p)b.style.fontWeight='700',b.style.borderColor='var(--ink)';b.onclick=()=>{r.pen=b.dataset.p;upd(r);after();};});const d=root.querySelector('#dl');if(d)d.onclick=()=>{del(r);after();};}
 function pCkpt(s,root){
  if(!PS.scr)PS={scr:randScramble(),src:'Generated scramble'};
  const rk=curRk(s.c,12),set=recs(s.c).filter(r=>r.rk===rk),last=PS.last;
- root.innerHTML=`<div class="work"><div class="card">${scrHTML(PS).replace(BANKNOTE,'Apply from a solved cross, white down, green front. Stop the timer when the cross is done.')}${padHTML('pad')}<div id="after"></div></div>
+ root.innerHTML=`<div class="work"><div class="card">${todo([...PREP,'Tap the black pad: 15 s inspection starts. Plan using your inspection routine.','Tap again to start, solve the cross, tap the moment it is done.','If the cross was wrong, mark the solve DNF. Do 12 solves for one set.'])}${scrHTML(PS)}${checkPic(PS,false)}${padHTML('pad')}<div id="after"></div></div>
  <div class="card"><h3>Set progress: ${set.length}/12</h3><p class="num" style="font-size:22px">${set.map(r=>fmt(val(r))).join(' · ')||'-'}</p><p>Target ao12: <b>${s.target.toFixed(2)} s</b>${set.length===12?` · this set: <b>${fmt(avg(set))} s</b>`:''}</p></div></div>`;
  mkTimer($('#pad'),{insp:()=>true,onDone:(ms,pen)=>{const r=add({ex:s.c,rk:curRk(s.c,12),ms,pen,scr:PS.scr});PS={scr:randScramble(),src:'Generated scramble',last:r,lastScr:PS.scr};setTimeout(renderStage,600);}});
  if(last&&LOG.includes(last)){$('#after').innerHTML=penButtons(last)+solveInfo(PS.lastScr);bindPen($('#after'),last,renderStage);}
@@ -567,17 +601,19 @@ function pPlan(s,root){
  if(PS.res)return resView(s,root);
  if(!PS.scr)PS={...pickScr(s.c)};
  const st=stateOf(PS.scr);
- const exText=s.c==='E08'?'Now execute with eyes open, without pausing.':s.c==='E10'?'Close your eyes, execute the pair, then say where the other two white edges are (slot and white direction). Then open your eyes.':s.size===4?'Close your eyes and execute the whole cross, including the final alignment turn.':'Close your eyes and execute your plan.';
+ const what=s.size===4?'the whole cross, including the final turn that lines it up':s.size===3?'three white edges':'the two cheapest white edges';
+ const exText=s.c==='E08'?'Execute your plan with eyes open, without pausing.':s.c==='E10'?'Close your eyes, execute the pair, then say out loud where the other two white edges are (slot and white direction). Then open your eyes.':'Close your eyes and execute your plan. Open them and look.';
  const okText=s.c==='E08'?'Correct, no pause':s.c==='E10'?'Pair and both predictions right':s.size===4?'Cross fully solved':'All placed correctly';
- root.innerHTML=`<div class="work"><div class="card">${scrHTML(PS)}${PS.plan==null?padHTML('pad'):''}<div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn(s.c)}</div></div>`;
+ const finishStep=s.size===4?'If the cross is not solved, finish it before the next attempt.':FINISH;
+ root.innerHTML=`<div class="work"><div class="card">${PS.plan==null?todo([...PREP,CHECK+' Then close the picture.','Tap the black pad: the planning clock starts (limit 15 s).',`Looking at the cube, plan ${what} as a list of moves. Say it in notation.`,'Tap the pad when your plan is ready.',exText,'Tap the result button. The app then shows a reference plan.',finishStep]):''}${scrHTML(PS)}${PS.plan==null?checkPic(PS,false)+padHTML('pad'):''}<div id="after"></div></div><div class="card">${progressCard(s)}${undoBtn(s.c)}</div></div>`;
  root.querySelector('.dots').innerHTML=lightDots(root.querySelector('.dots').innerHTML);bindUndo(root,s.c,()=>{PS={};renderStage();});
  if(PS.plan!=null){const late=PS.plan>15000;
-  $('#after').innerHTML=`<p class="task">Plan time <span class="num" style="font-size:28px;color:${late?'var(--r)':'inherit'}">${(PS.plan/1000).toFixed(1)} s</span>${late?' (over 15 s: counts as a fail)':''}</p><p>${exText}</p><div class="ans"><button class="yes" id="y">${okText}</button><button class="no" id="n">Not right</button></div>`;
+  $('#after').innerHTML=`<p class="task">Plan time <span class="num" style="font-size:28px;color:${late?'var(--r)':'inherit'}">${(PS.plan/1000).toFixed(1)} s</span>${late?' (over 15 s: counts as a fail)':''}</p><p><b>Now:</b> ${esc(exText)}</p><div class="ans"><button class="yes" id="y">${okText}</button><button class="no" id="n">Not right</button></div>`;
   const go=r=>{add({ex:s.c,rk:curRk(s.c,10),plan:PS.plan,right:r,ok:r&&!late,scr:PS.scr});
    const ref=s.size===4?{idx:[0,1,2,3],sol:solve(st,[0,1,2,3],'home')}:bestOf(st,s.size);
    let extra='';if(s.c==='E10'){let t=st.slice();for(const m of ref.sol)t=apply(t,m);extra=`<p>After that pair plan, the other two are at:<br>${CROSS.map((c,i)=>ref.idx.includes(i)?'':chip(c,'white-'+c.toLowerCase()+': '+locText(t[i]))).join('')}</p>`;}
-   const box=resultBox(r&&!late,r&&!late?'Success':'Not counted',`<p>Reference plan (${esc(ref.idx.map(i=>CROSS[i]).join(' + '))}): <b>${ref.sol.length} moves</b> <span class="num" style="font-size:22px">${esc(ref.sol.join(' ')||'already placed')}</span></p>${ref.sol.length?`<ol class="trace">${trace(st,ref.sol).map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}${extra}<p class="small mute">Positions before you started: </p><p class="small">${locs(st)}</p>`);
-   PS.res=box;renderStage();};
+   PS.res=resultBox(r&&!late,r&&!late?'Success':'Not counted',`<p>Reference plan (${esc(ref.idx.map(i=>CROSS[i]).join(' + '))}): <b>${ref.sol.length} moves</b> <span class="num" style="font-size:22px">${esc(ref.sol.join(' ')||'already placed')}</span></p>${extra}${solPlayer(st,ref.sol)}`)+todo([finishStep,'Tap Next attempt.']);
+   renderStage();};
   $('#y').onclick=()=>go(true);$('#n').onclick=()=>go(false);return;}
  mkTimer($('#pad'),{limit:15,idleHint:'Tap to start the planning clock (limit 15 s). Tap again when your plan is ready.',runHint:'Planning… tap when ready',onDone:ms=>{PS.plan=ms;setTimeout(renderStage,150);}});
 }
@@ -586,6 +622,7 @@ function pPlan(s,root){
 let TV={scr:randScramble(),last:null,lastScr:null},TT=null;
 function renderTimer(){
  $('#tScr').textContent=TV.scr;
+ if($('#tPic').dataset.s!==TV.scr){$('#tPic').dataset.s=TV.scr;$('#tPic').innerHTML=checkPic({scr:TV.scr},false);mountPlayers($('#tPic'));}
  if(!TT){TT=Timer($('#tPad'),{insp:()=>$('#inspOn').checked,onDone:(ms,pen)=>{const r=add({ex:'T',ms,pen,scr:TV.scr});TV={scr:randScramble(),last:r,lastScr:TV.scr};renderTimer();}});TT.pad=$('#tPad');}
  const td=timedRecs().filter(r=>r.day===today()&&r.ex==='T');const all=timedRecs();
  $('#tAo5').textContent=all.length>=5?fmt(avg(all.slice(-5))):'-';$('#tAo12').textContent=all.length>=12?fmt(avg(all.slice(-12))):'-';$('#tCount').textContent=td.length;
@@ -594,6 +631,7 @@ function renderTimer(){
  if(TV.last&&LOG.includes(TV.last)){const r=TV.last;a.innerHTML=penButtons(r)+solveInfo(TV.lastScr)+`<details class="how"><summary>Add moves and rotations for the last solve (optional)</summary>${stepper('tmv','Moves',r.moves??8)}${stepper('trt','Rotations',r.rot??0)}<button id="tsv">Save details</button></details>`;
   bindPen(a,r,renderTimer);bindSteppers(a);$('#tsv').onclick=()=>{r.moves=stepVal(a,'tmv');r.rot=stepVal(a,'trt');upd(r);renderTimer();};}
  else a.innerHTML='';
+ mountPlayers(a);
 }
 
 /* ---------------- home ---------------- */
@@ -601,7 +639,7 @@ function renderHome(){
  const ci=curIdx(),s=ST[ci],st=status(s),allDone=ST.every(x=>status(x).passed);
  const showDots=!['baseline','quiz'].includes(s.k)&&!(s.c==='E01'&&!st.partA);
  $('#nowCard').innerHTML=allDone?`<div class="code">Done</div><h2>Programme complete</h2><p>Every stage passed. Keep your daily timed crosses going and tell your coach it's time for the next stage.</p>`:
-  `<div class="code">${s.c}</div><h2>${esc(s.n)}</h2><p>${esc(s.goal)}</p><div class="row small"><span class="pill" style="background:#2b3038;color:#fff;border-color:#2b3038">Passing days ${st.days}/${st.need}</span>${st.best?`<span class="pill" style="background:#2b3038;color:#fff;border-color:#2b3038">Best ${esc(st.best)}</span>`:''}</div>${showDots?`<p class="small" style="color:#c4c8ce">${roundLine(s)}</p><div class="dots">${roundDots(s.c,s.k==='ckpt'?12:10)}</div>`:''}<div><button class="big" id="trainNow">Train now</button></div>`;
+  `<div class="code">${s.c}</div><h2>${esc(s.n)}</h2><p>${esc(s.goal)}</p><div class="row small"><span class="pill" style="background:#2b3038;color:#fff;border-color:#2b3038">Passing days ${st.days}/${st.need}</span>${st.best?`<span class="pill" style="background:#2b3038;color:#fff;border-color:#2b3038">Best ${esc(st.best)}</span>`:''}</div>${showDots?`<p class="small" style="color:#c4c8ce">${roundLine(s)}</p><div class="dots">${roundDots(s.c,s.k==='ckpt'?12:10)}</div>`:''}<div><button class="big" id="trainNow">Train now</button></div><p class="small" style="color:#c4c8ce">Tap Train now. Every screen has a yellow "What to do" box: follow its steps from top to bottom.</p>`;
  const tn=$('#trainNow');if(tn)tn.onclick=()=>{SEL=null;location.hash='#train';};
  const td=LOG.filter(r=>r.day===today());
  const e02=status(ST[2]).passed,warm=e02?td.filter(r=>r.ex==='E03').length:td.filter(r=>r.ex==='E02').length;
